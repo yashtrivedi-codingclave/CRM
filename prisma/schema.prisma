@@ -37,6 +37,15 @@ model User {
   calls Call[]
   audit Audit[]
   attachments Attachment[]
+  savedLeadViews SavedLeadView[]
+}
+model SavedLeadView {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  name String
+  filters Json
+  @@unique([userId,name])
 }
 model Session {
   id String @id

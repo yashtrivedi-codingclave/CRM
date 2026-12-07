@@ -71,7 +71,11 @@ Cloudinary's Free plan publishes 25 credits for storage, bandwidth, and transfor
 
 ## Reporting definitions
 
-Dates and task windows use Asia/Kolkata. Reports select nonarchived leads created in the chosen range, then measure those opportunities as they stand today. Stage counts are current stage, win rate is won divided by won plus lost, and completed follow-ups count completed tasks for selected leads. Estimated open value and actual won value are grouped by recorded currency. First accepted reply is the time from lead creation to the first accepted or delivered outbound message, sampled from the 500 latest selected leads. It excludes mock replies, manually logged attempts and leads with no confirmed provider acceptance.
+Dates and task windows display in Asia/Kolkata. Reports select nonarchived leads created in the chosen range. The pipeline shows current stages. Funnel milestones count leads with a stage recorded as current or in the timeline, and leads can skip milestones. Stage aging uses the latest entry into the current stage, falling back to creation when stage history is missing. Source conversion divides won leads by all leads from that source. The closed-lead win rate divides wins by wins plus losses. Estimated open value and actual won value are grouped by currency. First recorded response uses the earliest qualifying response for each of the 500 latest selected leads with available activity.
+
+An assigned open lead appears in the owner's first-response notifications after one elapsed hour. After four elapsed hours it appears in Admin escalations, including when it is unassigned. Qualifying responses are accepted outbound email or WhatsApp messages, connected outbound calls or outbound calls with a callback requested, and manual interactions recorded as outbound. Reminders appear in the CRM on page load. They do not send email or push notifications.
+
+Saved lead views are private to the account that created them. Admins can select up to 25 visible leads per bulk assignment, which also transfers open follow-ups. Proposal versions retain a private document URL, amount, currency, and outline. Mark a version sent after sharing it externally, then record the customer's decision as accepted or declined.
 
 ## Future upgrades
 

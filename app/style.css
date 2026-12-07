@@ -9,6 +9,8 @@ label{display:grid;gap:5px;font-size:12px;font-weight:650;color:#35465e}input:no
 .profile,.heading,.panel-head,.column,.stat{overflow-wrap:anywhere}
 .panel-head{flex-wrap:wrap}
 .column a:focus-visible,.table a:focus-visible{outline-offset:1px}
+.lead-select{display:grid;place-items:center;min-width:32px;min-height:32px}
+.report-details{margin-top:16px}
 
 @media(max-width:760px){
   .shell{display:block}
@@ -40,6 +42,7 @@ label{display:grid;gap:5px;font-size:12px;font-weight:650;color:#35465e}input:no
   .fields{gap:8px}
   .bar-row{grid-template-columns:minmax(0,110px) minmax(0,1fr) 20px}
   .primary,.secondary,.disclosure summary{min-height:44px}
+  .lead-select{min-width:44px;min-height:44px}
   .primary,.secondary{max-width:100%;white-space:normal;overflow-wrap:anywhere}
   input:not([type=checkbox]),select,textarea{min-height:44px;font-size:16px}
 }

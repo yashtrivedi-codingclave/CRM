@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { staff, scope } from "@/lib/auth";
 import { contact,contactInput,currency,localDate,money,notes,phone,short,sources } from "@/lib/crm";
 import { sendReply, sendInvite } from "@/lib/delivery";
+import { proposalTransitions, savedLeadFilters } from "@/lib/sales-workflow";
 
 const get = (form:FormData,key:string) => String(form.get(key)??"").trim();
 
@@ -26,6 +27,36 @@ export async function mutate(form:FormData) {
       const audit=(action:string,target:string,detail:Prisma.InputJsonObject={})=>tx.audit.create({data:{actorId:user.id,action,target,detail}});
       const activity=(kind:string,body:string,extra:Prisma.ActivityUncheckedCreateWithoutLeadInput={kind,body})=>tx.activity.create({data:{...extra,kind,body,leadId:id,actorId:user.id}});
       const owner=async (value:string)=>value ? (await tx.user.findFirstOrThrow({where:{id:value,active:true}})).id : null;
+      async function assign(lead:{id:string;ownerId:string|null}, assignee:{id:string;name:string}|null) {
+        const ownerId=assignee?.id??null;
+        if(ownerId===lead.ownerId) return;
+        await tx.lead.update({where:{id:lead.id},data:{ownerId}});
+        await tx.task.updateMany({where:{leadId:lead.id,completedAt:null},data:{ownerId}});
+        await tx.activity.create({data:{leadId:lead.id,actorId:user.id,kind:"Assignment",body:assignee?"Assigned to "+assignee.name:"Moved to Unassigned",meta:{from:lead.ownerId,to:ownerId}}});
+        await audit("assign",lead.id,{from:lead.ownerId,to:ownerId});
+      }
+      if(op==="saveView" || op==="removeView") {
+        if(op==="removeView") {
+          await tx.savedLeadView.deleteMany({where:{id:field("viewId"),userId:user.id}});
+          return;
+        }
+        const name=short.min(1).max(60).parse(field("name"));
+        const filters=savedLeadFilters(Object.fromEntries(form),admin);
+        const view=await tx.savedLeadView.upsert({where:{userId_name:{userId:user.id,name}},create:{userId:user.id,name,filters},update:{filters}});
+        target="/leads?view="+view.id;
+        return;
+      }
+      if(op==="bulkAssign") {
+        if(!admin) throw new Error("Admin access required.");
+        const ids=[...new Set(z.array(short.min(1)).min(1,"Select at least one lead.").max(25).parse(form.getAll("leadIds")))].sort();
+        const assignee=await tx.user.findFirstOrThrow({where:{id:field("owner"),active:true},select:{id:true,name:true}});
+        await tx.$queryRaw`SELECT id FROM "Lead" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+        const leads=await tx.lead.findMany({where:{id:{in:ids},archived:false},select:{id:true,ownerId:true}});
+        if(leads.length!==ids.length) throw new Error("Some selected leads are unavailable. Refresh the list.");
+        for(const lead of leads) await assign(lead,assignee);
+        target="/leads?assigned="+leads.length;
+        return;
+      }
       if (op==="create") {
         const input=contactInput.parse({name:field("name"),phone:field("phone"),email:field("email")});
         const {person}=await contact(tx,input);
@@ -85,12 +116,8 @@ export async function mutate(form:FormData) {
       if (!lead || (lead.archived && op!=="archive")) throw new Error("Lead unavailable.");
       if (op==="assign" && admin) {
         const ownerId=await owner(field("owner"));
-        if (ownerId===lead.ownerId) return;
-        await tx.lead.update({where:{id},data:{ownerId}});
-        await tx.task.updateMany({where:{leadId:id,completedAt:null},data:{ownerId}});
-        const assigned=ownerId ? await tx.user.findUnique({where:{id:ownerId}}) : null;
-        await activity("Assignment",assigned ? "Assigned to "+assigned.name : "Moved to Unassigned",{kind:"Assignment",body:"",meta:{from:lead.ownerId,to:ownerId}});
-        await audit(op,id,{from:lead.ownerId,to:ownerId});
+        await assign(lead,ownerId?await tx.user.findUniqueOrThrow({where:{id:ownerId}}):null);
+        return;
       } else if(op==="stage") {
         const stage=z.enum(Stage).parse(field("stage"));
         if (stage===lead.stage) return;
@@ -122,13 +149,28 @@ export async function mutate(form:FormData) {
         const kind=op==="note"?"Internal note":op==="flag"?"Admin review requested":"Manual interaction";
         const revision=field("revision");
         if(revision) await tx.activity.findFirstOrThrow({where:{id:revision,leadId:id,kind:"Internal note",...(admin?{}:{actorId:user.id})}});
-        await activity(kind,body,{kind,body,channel,status:channel?"Manually logged":undefined,createdAt:field("time")?localDate(field("time")):undefined,meta:revision?{revisionOf:revision}:{}});
+        const direction=channel&&field("direction")?z.enum(["Outbound","Inbound"]).parse(field("direction")):undefined;
+        await activity(kind,body,{kind,body,channel,direction,status:channel?"Manually logged":undefined,createdAt:field("time")?localDate(field("time")):undefined,meta:revision?{revisionOf:revision}:{}});
         await audit(op,id,revision?{revision}:{});
       } else if(op==="proposal") {
         const url=z.url({protocol:/^https$/}).parse(field("url"));
         const name=short.min(1).parse(field("name"));
-        const entry=await activity("Proposal link",name,{kind:"Proposal link",body:name,meta:{url}});
+        const amount=money.parse(field("amount"));
+        const code=currency.parse(field("currency")||lead.currency);
+        const content=notes.parse(field("body"));
+        const version=1+await tx.activity.count({where:{leadId:id,kind:"Proposal link"}});
+        const entry=await activity("Proposal link",name,{kind:"Proposal link",body:name,status:"Draft",meta:{url,version,amount,currency:code,content}});
         await audit(op,entry.id);
+        target+="#proposals";
+      } else if(op==="proposalStatus") {
+        const entry=await tx.activity.findFirstOrThrow({where:{id:field("proposalId"),leadId:id,kind:"Proposal link"}});
+        const from=entry.status||"Draft", status=field("status");
+        if(!proposalTransitions[from]?.includes(status)) throw new Error("This proposal status has changed. Refresh and try again.");
+        const meta=entry.meta as Prisma.InputJsonObject;
+        await tx.activity.update({where:{id:entry.id},data:{status,meta:{...meta,...(status==="Sent"?{sentAt:new Date().toISOString()}:{decidedAt:new Date().toISOString()})}}});
+        await activity("Proposal status",entry.body+" · "+status);
+        await audit(op,entry.id,{from,to:status});
+        target+="#proposals";
       } else if(op==="read") {
         await tx.activity.updateMany({where:{leadId:id,direction:"Inbound",readAt:null},data:{readAt:new Date()}});
       } else if(op==="task" || op==="call") {
