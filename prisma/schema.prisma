@@ -1,0 +1,237 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum Role {
+  ADMIN
+  SALES
+}
+enum Stage {
+  NEW
+  CONTACT_ATTEMPTED
+  CONNECTED
+  QUALIFIED
+  PROPOSAL_SENT
+  NEGOTIATION
+  WON
+  ON_HOLD
+  LOST
+}
+model User {
+  id String @id
+  name String
+  email String @unique
+  emailVerified Boolean @default(false)
+  image String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  role Role @default(SALES)
+  active Boolean @default(true)
+  sessions Session[]
+  accounts Account[]
+  leads Lead[]
+  tasks Task[]
+  activities Activity[]
+  calls Call[]
+  audit Audit[]
+  attachments Attachment[]
+}
+model Session {
+  id String @id
+  token String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+}
+model Account {
+  id String @id
+  accountId String
+  providerId String
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  accessToken String?
+  refreshToken String?
+  idToken String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  password String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([providerId,accountId])
+}
+model Verification {
+  id String @id
+  identifier String
+  value String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Invite {
+  hash String @id
+  email String
+  role Role
+  expiresAt DateTime
+  usedAt DateTime?
+}
+model Contact {
+  id String @id @default(cuid())
+  name String
+  email String?
+  phone String?
+  identities Identity[]
+  leads Lead[]
+}
+model Identity {
+  key String @id
+  contactId String
+  contact Contact @relation(fields:[contactId], references:[id], onDelete:Cascade)
+}
+model Service {
+  name String @id
+  leads Lead[]
+}
+model Lead {
+  id String @id @default(cuid())
+  contactId String
+  contact Contact @relation(fields:[contactId], references:[id])
+  title String
+  company String @default("")
+  source String
+  serviceName String
+  service Service @relation(fields:[serviceName], references:[name])
+  ownerId String?
+  owner User? @relation(fields:[ownerId], references:[id])
+  stage Stage @default(NEW)
+  budget Decimal? @db.Decimal(15,2)
+  currency String @default("INR")
+  value Decimal? @db.Decimal(15,2)
+  lossReason String?
+  archived Boolean @default(false)
+  doNotContact Boolean @default(false)
+  details Json @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  activities Activity[]
+  captures Capture[]
+  tasks Task[]
+  calls Call[]
+  media Attachment[]
+  @@index([ownerId,archived,updatedAt])
+}
+model Capture {
+  id String @id @default(cuid())
+  provider String
+  externalId String
+  leadId String?
+  lead Lead? @relation(fields:[leadId], references:[id])
+  payload Json
+  candidates String[]
+  receivedAt DateTime @default(now())
+  @@unique([provider,externalId])
+}
+model Activity {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id])
+  actorId String?
+  actor User? @relation(fields:[actorId], references:[id])
+  kind String
+  body String
+  channel String?
+  direction String?
+  status String?
+  externalId String?
+  threadKey String?
+  readAt DateTime?
+  meta Json @default("{}")
+  createdAt DateTime @default(now())
+  attachments Attachment[]
+  originTasks Task[]
+  @@unique([channel,externalId])
+  @@index([leadId,createdAt])
+}
+model Call {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id])
+  actorId String
+  actor User @relation(fields:[actorId], references:[id])
+  direction String
+  number String?
+  outcome String
+  notes String
+  details Json
+  occurredAt DateTime
+  duration Int?
+  provider String?
+  providerId String?
+  connectedAt DateTime?
+  providerEvents Json @default("[]")
+  recordingMetadata Json?
+  @@unique([provider,providerId])
+}
+model Task {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id])
+  ownerId String?
+  owner User? @relation(fields:[ownerId], references:[id])
+  title String
+  notes String @default("")
+  priority String @default("Normal")
+  originId String?
+  origin Activity? @relation(fields:[originId], references:[id], onDelete:SetNull)
+  dueAt DateTime
+  completedAt DateTime?
+  @@index([ownerId,completedAt,dueAt])
+}
+model Audit {
+  id String @id @default(cuid())
+  actorId String
+  actor User @relation(fields:[actorId], references:[id])
+  action String
+  target String
+  detail Json @default("{}")
+  createdAt DateTime @default(now())
+}
+model WebhookEvent {
+  id String @id
+  provider String
+  payload Json
+  attempts Int @default(0)
+  nextAt DateTime @default(now())
+  completedAt DateTime?
+  error String?
+  createdAt DateTime @default(now())
+}
+model Delivery {
+  id String @id
+  channel String
+  period String
+  createdAt DateTime @default(now())
+  status String
+}
+model Attachment {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id])
+  activityId String?
+  activity Activity? @relation(fields:[activityId], references:[id], onDelete:SetNull)
+  uploaderId String?
+  uploader User? @relation(fields:[uploaderId], references:[id], onDelete:SetNull)
+  publicId String
+  name String
+  resourceType String
+  format String
+  bytes Int
+  status String @default("ready")
+  createdAt DateTime @default(now())
+}

@@ -1,0 +1,16 @@
+{
+  "submissionId": "fictional-quote-001",
+  "formName": "request-a-quote",
+  "name": "Example Customer",
+  "company": "Example Retail",
+  "email": "customer@example.test",
+  "phone": "+12025550101",
+  "serviceInterest": "E-commerce Development",
+  "message": "We need an online store with UPI checkout.",
+  "landingPage": "https://www.codivrasolutions.in/",
+  "referrer": "",
+  "utmSource": "google",
+  "utmMedium": "organic",
+  "utmCampaign": "website-launch",
+  "submittedAt": "2026-12-07T10:00:00+05:30"
+}

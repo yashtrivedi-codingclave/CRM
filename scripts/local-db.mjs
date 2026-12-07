@@ -1,0 +1,13 @@
+import EmbeddedPostgres from "embedded-postgres";
+import { existsSync } from "node:fs";
+const databaseDir=".local-postgres-dev";
+const instance=new EmbeddedPostgres({databaseDir,user:"crm",password:"crm",port:55432,initdbFlags:["--encoding=UTF8"],postgresFlags:["-c","listen_addresses=localhost"],persistent:true,autoRehydrateSymlinks:true});
+if(!existsSync(databaseDir+"/PG_VERSION")) await instance.initialise();
+await instance.start();
+const client=instance.getPgClient();
+await client.connect();
+const {rowCount}=await client.query("SELECT 1 FROM pg_database WHERE datname = 'crm'");
+await client.end();
+if(!rowCount) await instance.createDatabase("crm");
+console.log("PostgreSQL ready on localhost:55432.");
+for(const signal of ["SIGINT","SIGTERM"]) process.once(signal,async()=>{await instance.stop();process.exit(0);});

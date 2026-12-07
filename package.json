@@ -1,0 +1,57 @@
+{
+  "name": "codivra-crm",
+  "version": "1.0.0",
+  "description": "Private sales workspace for Codivra Solutions",
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "db:setup": "prisma migrate deploy",
+    "db:seed": "tsx scripts/setup.ts seed",
+    "admin:create": "tsx scripts/setup.ts admin",
+    "worker": "tsx scripts/worker.ts",
+    "mock": "tsx scripts/mock.ts",
+    "check": "tsc --noEmit",
+    "db:local": "node scripts/local-db.mjs",
+    "verify": "tsx scripts/verify.ts",
+    "admin:invite": "tsx scripts/setup.ts admin-invite"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "better-auth": "^1.7.30",
+    "cloudinary": "^2.11.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10",
+    "libphonenumber-js": "^1.13.18",
+    "lucide-react": "^1.88.0",
+    "next": "^16.5.0",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svix": "^2.11.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20",
+    "playwright-core": "^1.65.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
