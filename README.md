@@ -77,6 +77,16 @@ An assigned open lead appears in the owner's first-response notifications after 
 
 Saved lead views are private to the account that created them. Admins can select up to 25 visible leads per bulk assignment, which also transfers open follow-ups. Proposal versions retain a private document URL, amount, currency, and outline. Mark a version sent after sharing it externally, then record the customer's decision as accepted or declined.
 
+## Client operations
+
+- **Projects** shows handoffs created when a deal moves to Won. Admins can assign delivery ownership separately from sales ownership. The handoff includes kickoff, client assets, sales commitments and the onboarding checklist.
+- **Clients** groups accessible opportunities by company name, or by contact when the company is blank. Use the client profile to find contacts, prior deals, proposal documents and project handoffs.
+- **Invoices and payments** on a lead tracks advances and milestone invoices. Enter the due date, currency and optional private invoice link, then record partial or full payments as receipts. Balances are grouped by currency.
+- **Renewals** on a lead tracks a service's next renewal and reminder window. Open **Notifications** to see upcoming or overdue renewals. Record the next due date after renewing, or end tracking when a service ends.
+- **Automatic lead routing** in Admin Settings supports a fixed active sales owner, least open workload, or keeping a lead unassigned. Service rules override the workspace default. This applies to newly created intake and to leads Admin saves with Automatic assignment. Admin can override the owner when creating or reassigning a lead.
+- **Follow-ups** supports both follow-ups and meetings. Enable the private calendar link and add it by URL in Google Calendar on desktop for a one-way subscription. Google controls refresh timing. For time-sensitive notifications, use **Add to Google Calendar** on an individual task and configure its reminder when saving. Replacing or disabling the feed revokes the previous URL.
+- **Forecast** groups monthly expected pipeline value, probability-weighted value, won deals and actual receipts by currency. Set the expected close date and optional probability on the opportunity. A blank probability uses the stage default.
+
 ## Future upgrades
 
 The `Call` record has a stable internal ID, with optional provider, provider call ID, connection timestamp, provider events, duration and recording metadata. A later browser softphone adapter can provision short-lived SDK credentials for signed-in staff, authorize the selected lead, store the provider ID on a new call, and append signed lifecycle events to the same record. Keep the call outcome and call notes workflow linked to that ID. Check Indian mobile coverage, allowed caller ID, microphone support, and pricing before choosing a provider. Gate any recording behind consent, retention and restricted access. An infrastructure move needs a PostgreSQL backup and restore, the same migration history, and the same Cloudinary environment or a planned asset migration.

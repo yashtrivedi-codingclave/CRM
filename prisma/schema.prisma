@@ -38,6 +38,9 @@ model User {
   audit Audit[]
   attachments Attachment[]
   savedLeadViews SavedLeadView[]
+  projectHandoffs ProjectHandoff[]
+  routingRules RoutingRule[]
+  calendarKey String? @unique
 }
 model SavedLeadView {
   id String @id @default(cuid())
@@ -120,6 +123,8 @@ model Lead {
   owner User? @relation(fields:[ownerId], references:[id])
   stage Stage @default(NEW)
   budget Decimal? @db.Decimal(15,2)
+  expectedCloseAt DateTime?
+  winProbability Int?
   currency String @default("INR")
   value Decimal? @db.Decimal(15,2)
   lossReason String?
@@ -133,7 +138,63 @@ model Lead {
   tasks Task[]
   calls Call[]
   media Attachment[]
+  handoff ProjectHandoff?
+  invoices Invoice[]
+  renewals Renewal[]
   @@index([ownerId,archived,updatedAt])
+  @@index([expectedCloseAt,archived])
+}
+model ProjectHandoff {
+  leadId String @id
+  lead Lead @relation(fields:[leadId], references:[id], onDelete:Cascade)
+  ownerId String?
+  owner User? @relation(fields:[ownerId], references:[id], onDelete:SetNull)
+  kickoffAt DateTime?
+  assets String @default("")
+  commitments String @default("")
+  checklist String[] @default([])
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}
+model Invoice {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id], onDelete:Cascade)
+  title String
+  kind String
+  amount Decimal @db.Decimal(15,2)
+  currency String
+  dueAt DateTime
+  url String?
+  payments Payment[]
+  @@index([leadId,dueAt])
+}
+model Payment {
+  id String @id @default(cuid())
+  invoiceId String
+  invoice Invoice @relation(fields:[invoiceId], references:[id], onDelete:Cascade)
+  amount Decimal @db.Decimal(15,2)
+  receivedAt DateTime
+  reference String @default("")
+  @@index([invoiceId])
+  @@index([receivedAt])
+}
+model Renewal {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id], onDelete:Cascade)
+  title String
+  dueAt DateTime
+  reminderDays Int @default(30)
+  endedAt DateTime?
+  @@index([leadId,dueAt])
+  @@index([endedAt,dueAt])
+}
+model RoutingRule {
+  service String @id
+  mode String
+  ownerId String?
+  owner User? @relation(fields:[ownerId], references:[id], onDelete:SetNull)
 }
 model Capture {
   id String @id @default(cuid())
@@ -196,6 +257,7 @@ model Task {
   title String
   notes String @default("")
   priority String @default("Normal")
+  kind String @default("Follow-up")
   originId String?
   origin Activity? @relation(fields:[originId], references:[id], onDelete:SetNull)
   dueAt DateTime

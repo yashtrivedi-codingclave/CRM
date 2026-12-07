@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, AudioLines, Bell, CalendarClock, ChartNoAxesColumnIncreasing, CircleHelp, CodeXml, Columns3, ContactRound, House, Inbox, Phone, Plus, Settings2 } from "lucide-react";
+import { ArrowUpRight, AudioLines, Bell, BriefcaseBusiness, CalendarClock, ChartNoAxesColumnIncreasing, CircleDollarSign, CircleHelp, CodeXml, Columns3, ContactRound, House, Inbox, Phone, Plus, Settings2, UsersRound } from "lucide-react";
 import { SignOut } from "./sign-in/sign-in";
 import { mutate } from "./actions";
 import { label } from "@/lib/crm";
@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 const nav=[
   ["Overview","/",House],["Leads","/leads",ContactRound],["Pipeline","/pipeline",Columns3],
-  ["Inbox","/inbox",Inbox],["Calls","/calls",Phone],["Follow-ups","/follow-ups",CalendarClock],["Reports","/reports",ChartNoAxesColumnIncreasing],["Notifications","/notifications",Bell],
+  ["Clients","/clients",UsersRound],["Projects","/projects",BriefcaseBusiness],["Inbox","/inbox",Inbox],["Calls","/calls",Phone],["Follow-ups","/follow-ups",CalendarClock],["Reports","/reports",ChartNoAxesColumnIncreasing],["Forecast","/forecast",CircleDollarSign],["Notifications","/notifications",Bell],
 ] as const;
 export function Brand() {return <div className="brand"><span className="brand-icon"><CodeXml size={22}/></span><span>Codivra<span className="brand-sub">SOLUTIONS CRM</span></span></div>;}
 export function Shell({user,path,children}:{user:{name:string,role:string},path:string,children:ReactNode}){

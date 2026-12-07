@@ -10,6 +10,8 @@ import { staff, scope } from "@/lib/auth";
 import { contact,contactInput,currency,localDate,money,notes,phone,short,sources } from "@/lib/crm";
 import { sendReply, sendInvite } from "@/lib/delivery";
 import { proposalTransitions, savedLeadFilters } from "@/lib/sales-workflow";
+import { routeLead, taskKinds } from "@/lib/client-operations";
+import { dealOperations, updateDeal } from "@/lib/deal-actions";
 
 const get = (form:FormData,key:string) => String(form.get(key)??"").trim();
 
@@ -62,9 +64,31 @@ export async function mutate(form:FormData) {
         const {person}=await contact(tx,input);
         if (!person) throw new Error("Phone and email match different contacts. Ask Admin to merge them.");
         const body=notes.parse(field("body"));
-        const lead=await tx.lead.create({data:{contactId:person.id,title:short.min(1).parse(field("title")),company:short.parse(field("company")),source:z.enum(sources as [string,...string[]]).parse(field("source")),serviceName:short.parse(field("service")),ownerId:admin?await owner(field("owner")):user.id,activities:{create:{kind:"Enquiry",body,actorId:user.id}}}});
+        const service=short.parse(field("service"));
+        const ownerId=admin?(field("owner")==="auto"?await routeLead(tx,service):await owner(field("owner"))):user.id;
+        const lead=await tx.lead.create({data:{contactId:person.id,title:short.min(1).parse(field("title")),company:short.parse(field("company")),source:z.enum(sources as [string,...string[]]).parse(field("source")),serviceName:service,ownerId,activities:{create:{kind:"Enquiry",body,actorId:user.id}}}});
         target="/leads/"+lead.id;
         await audit("lead.created",lead.id);
+        return;
+      }
+      if(op==="calendarKey" || op==="calendarRevoke") {
+        target="/follow-ups?calendar=1";
+        await tx.user.update({where:{id:user.id},data:{calendarKey:op==="calendarKey"?randomBytes(24).toString("base64url"):null}});
+        return;
+      }
+      if(op==="routingRule") {
+        target="/settings#routing";
+        if(!admin) throw new Error("Admin access required.");
+        const service=short.min(1).parse(field("service"));
+        if(service!=="*") await tx.service.findUniqueOrThrow({where:{name:service}});
+        const mode=z.enum(["DISABLED","OWNER","WORKLOAD","UNASSIGNED"]).parse(field("mode"));
+        if(mode==="DISABLED") await tx.routingRule.deleteMany({where:{service}});
+        else {
+          const assignee=mode==="OWNER"?await tx.user.findFirstOrThrow({where:{id:field("owner"),role:"SALES",active:true}}):null;
+          const settings={mode,ownerId:assignee?.id??null};
+          await tx.routingRule.upsert({where:{service},create:{service,...settings},update:settings});
+        }
+        await audit("routingRule",service,{mode});
         return;
       }
       if (["invite","deactivate","revoke","service","resolve","merge","retry"].includes(op)) {
@@ -112,9 +136,14 @@ export async function mutate(form:FormData) {
 
       // Serialize mutations with reassignment, then recheck ownership inside the transaction.
       await tx.$executeRaw`SELECT id FROM "Lead" WHERE id=${id} FOR UPDATE`;
-      const lead=await tx.lead.findFirst({where:{id,...scope(user)}});
+      const accessible=op==="handoff"&&!admin?{OR:[{ownerId:user.id},{handoff:{ownerId:user.id}}]}:scope(user);
+      const lead=await tx.lead.findFirst({where:{id,...accessible}});
       if (!lead || (lead.archived && op!=="archive")) throw new Error("Lead unavailable.");
-      if (op==="assign" && admin) {
+      if(dealOperations.includes(op)) {
+        if(op==="handoff"&&field("return")==="projects") target="/projects?lead="+id;
+        await updateDeal(tx,lead,user,op,form);
+        await audit(op,id);
+      } else if (op==="assign" && admin) {
         const ownerId=await owner(field("owner"));
         await assign(lead,ownerId?await tx.user.findUniqueOrThrow({where:{id:ownerId}}):null);
         return;
@@ -125,6 +154,13 @@ export async function mutate(form:FormData) {
         const value=stage==="WON"?money.parse(field("value")):null;
         if (stage==="WON" && !value) throw new Error("Enter the final deal value.");
         await tx.lead.update({where:{id},data:{stage,lossReason,value,currency:currency.parse(field("currency")||lead.currency)}});
+        if(stage==="WON") {
+          const lastCall=await tx.call.findFirst({where:{leadId:id},orderBy:{occurredAt:"desc"},select:{details:true}});
+          const promises=lastCall?.details as {ourPromise?:string;ourDue?:string;theirPromise?:string;theirDue?:string}|undefined;
+          const commitments=[promises?.ourPromise&&"Codivra: "+promises.ourPromise+(promises.ourDue?" · "+promises.ourDue:""),
+            promises?.theirPromise&&"Client: "+promises.theirPromise+(promises.theirDue?" · "+promises.theirDue:"")].filter(Boolean).join("\n");
+          await tx.projectHandoff.upsert({where:{leadId:id},create:{leadId:id,ownerId:lead.ownerId,commitments},update:{}});
+        }
         await activity("Stage",lead.stage+" → "+stage+(lossReason?" · "+lossReason:""),{kind:"Stage",body:"",meta:{from:lead.stage,to:stage}});
         await audit(op,id,{from:lead.stage,to:stage});
       } else if (op==="edit") {
@@ -191,7 +227,7 @@ export async function mutate(form:FormData) {
         }
         if(op==="task" || field("due")) {
           const title=short.min(1).parse(field("task") || (op==="call"?"Callback":""));
-          await tx.task.create({data:{leadId:id,ownerId:lead.ownerId,title,dueAt:localDate(field("due")),notes:notes.parse(field("taskNotes")),priority:z.enum(["Normal","High","Low"]).parse(field("priority")||"Normal"),originId}});
+          await tx.task.create({data:{leadId:id,ownerId:lead.ownerId,title,dueAt:localDate(field("due")),notes:notes.parse(field("taskNotes")),priority:z.enum(["Normal","High","Low"]).parse(field("priority")||"Normal"),kind:z.enum(taskKinds).parse(field("taskKind")||"Follow-up"),originId}});
           await activity("Follow-up created",title);
         }
       } else if(op==="complete" || op==="reschedule") {
@@ -208,7 +244,8 @@ export async function mutate(form:FormData) {
     }
   } catch(error) {
     const issue=error instanceof z.ZodError ? error.issues.map(i=>i.path.join(".")+" "+i.message).join("; ") : error instanceof Prisma.PrismaClientKnownRequestError ? "The change could not be saved. Check the selected record and try again." : error instanceof Error?error.message:"Could not save.";
-    redirect(target+(target.includes("?")?"&":"?")+"error="+encodeURIComponent(issue));
+    const [path,anchor]=target.split("#");
+    redirect(path+(path.includes("?")?"&":"?")+"error="+encodeURIComponent(issue)+(anchor?"#"+anchor:""));
   }
   revalidatePath("/", "layout");
   redirect(target);

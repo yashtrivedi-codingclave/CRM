@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
 import { contact,contactInput,notes,short } from "./crm";
+import { routeLead } from "./client-operations";
 
 export const websiteInput=contactInput.extend({submissionId:short.min(1),formName:short.min(1),company:short.optional(),serviceInterest:short.optional(),message:notes.min(1),landingPage:short.optional(),referrer:short.optional(),utmSource:short.optional(),utmMedium:short.optional(),utmCampaign:short.optional(),submittedAt:z.iso.datetime({offset:true}).optional()});
 export const digest=(body:string)=>createHash("sha256").update(body).digest("hex");
@@ -24,8 +25,11 @@ export async function intake(provider:string,externalId:string,input:z.infer<typ
     if (!leadId && person && candidates.length===0) {
       const wanted=String(payload.serviceInterest||"Other");
       const service=await tx.service.findUnique({where:{name:wanted}});
-      const lead=await tx.lead.create({data:{contactId:person.id,title:String(payload.subject||payload.serviceInterest||provider+" enquiry").slice(0,250),company:String(payload.company||""),serviceName:service?.name||"Other",source:provider}});
+      const serviceName=service?.name||"Other";
+      const ownerId=await routeLead(tx,serviceName);
+      const lead=await tx.lead.create({data:{contactId:person.id,title:String(payload.subject||payload.serviceInterest||provider+" enquiry").slice(0,250),company:String(payload.company||""),serviceName,source:provider,ownerId}});
       leadId=lead.id;
+      if(ownerId) await tx.activity.create({data:{leadId,kind:"Assignment",body:"Assigned by intake routing",meta:{from:null,to:ownerId}}});
     }
     const body=String(payload.body||payload.message||"");
     const kind=options.kind||"Enquiry", status=options.status||"Received";
